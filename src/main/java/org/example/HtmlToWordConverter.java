@@ -14,6 +14,7 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.util.concurrent.atomic.AtomicInteger;
+
 /**
  * HTML 파일을 Word 문서로 변환하는 예제
  * Java 8 + docx4j 라이브러리 사용
@@ -21,34 +22,34 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class HtmlToWordConverter {
 
     public static void main(String[] args) throws Exception {
-    String html = loadHtml("source.html"); // Quill HTML을 로드
+        String html = loadHtml("source.html"); // Quill HTML을 로드
 
-    // 1️⃣ HTML 파싱
-    Document doc = Jsoup.parse(html);
-    Elements formulas = doc.select("span.ql-formula");
+        // 1️⃣ HTML 파싱
+        Document doc = Jsoup.parse(html);
+        Elements formulas = doc.select("span.ql-formula");
 
-    AtomicInteger index = new AtomicInteger(1);
+        AtomicInteger index = new AtomicInteger(1);
         for (Element formulaEl : formulas) {
-        String latex = formulaEl.attr("data-value");
-        String imgFileName = "C:/rim/formula_" + index.getAndIncrement() + ".png";
+            String latex = formulaEl.attr("data-value");
+            String imgFileName = "C:/rim/formula_" + index.getAndIncrement() + ".png";
 
-        // 2️⃣ LaTeX → PNG 변환
-        generateLatexImage(latex, imgFileName);
+            // 2️⃣ LaTeX → PNG 변환
+            generateLatexImage(latex, imgFileName);
 
-        // 3️⃣ 수식 span을 <img>로 교체
-        Element imgEl = new Element("img");
-        imgEl.attr("src", imgFileName);
-        imgEl.attr("style", "vertical-align: middle;");
-        formulaEl.replaceWith(imgEl);
-    }
+            // 3️⃣ 수식 span을 <img>로 교체
+            Element imgEl = new Element("img");
+            imgEl.attr("src", imgFileName);
+            imgEl.attr("style", "vertical-align: middle;");
+            formulaEl.replaceWith(imgEl);
+        }
 
-    doc.outputSettings()
-            .syntax(Document.OutputSettings.Syntax.xml)
-            .escapeMode(org.jsoup.nodes.Entities.EscapeMode.xhtml);
+        doc.outputSettings()
+                .syntax(Document.OutputSettings.Syntax.xml)
+                .escapeMode(org.jsoup.nodes.Entities.EscapeMode.xhtml);
 
-    // 4️⃣ 수정된 HTML을 Word로 변환
-    WordprocessingMLPackage wordMLPackage = WordprocessingMLPackage.createPackage();
-    XHTMLImporterImpl importer = new XHTMLImporterImpl(wordMLPackage);
+        // 4️⃣ 수정된 HTML을 Word로 변환
+        WordprocessingMLPackage wordMLPackage = WordprocessingMLPackage.createPackage();
+        XHTMLImporterImpl importer = new XHTMLImporterImpl(wordMLPackage);
         wordMLPackage.getMainDocumentPart().getContent().addAll(importer.convert(doc.html(), null));
 
         wordMLPackage.save(new File("QuillWithMath.docx"));
