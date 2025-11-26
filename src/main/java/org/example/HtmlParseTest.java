@@ -2,8 +2,11 @@ package org.example;
 
 import org.docx4j.convert.in.xhtml.FormattingOption;
 import org.docx4j.convert.in.xhtml.XHTMLImporterImpl;
+import org.docx4j.jaxb.Context;
 import org.docx4j.openpackaging.packages.WordprocessingMLPackage;
+import org.docx4j.openpackaging.parts.WordprocessingML.MainDocumentPart;
 import org.docx4j.openpackaging.parts.WordprocessingML.NumberingDefinitionsPart;
+import org.docx4j.wml.*;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -20,7 +23,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 public class HtmlParseTest {
 
@@ -70,9 +72,9 @@ public class HtmlParseTest {
 
         // 1. 구조 정리
         doc.select("temporary").remove();
-        for (Element customTag : doc.select("custom-tag")) {
-            customTag.tagName("span");
-        }
+//        for (Element customTag : doc.select("custom-tag")) {
+//            customTag.tagName("span");
+//        }
 
         // 2. 리스트 구조 복구
         for (Element ol : doc.select("ol")) {
@@ -171,32 +173,68 @@ public class HtmlParseTest {
         // 여러 CSS 파일을 하나로 합침
         String combinedCss = combineCssFiles(cssPaths);
 
-        // 변환 수행
-        String processedHtml = preProcessQuillHtml(html, combinedCss);
+        String[] htmlSections = html.split("<custom-tag\\s+class=['\"]page-break['\"]\\s*>\\s*</custom-tag>");
 
         WordprocessingMLPackage wordPackage = WordprocessingMLPackage.createPackage();
         NumberingDefinitionsPart ndp = new NumberingDefinitionsPart();
         wordPackage.getMainDocumentPart().addTargetPart(ndp);
         ndp.unmarshalDefaultNumbering();
 
-        XHTMLImporterImpl importer = new XHTMLImporterImpl(wordPackage);
-        importer.setParagraphFormatting(FormattingOption.CLASS_PLUS_OTHER);
-        importer.setRunFormatting(FormattingOption.CLASS_PLUS_OTHER);
-        importer.setTableFormatting(FormattingOption.CLASS_PLUS_OTHER);
+        // 각 섹션을 순회하며 변환
+        int lastContentCount = 0;
+        for (int i = 0; i < htmlSections.length; i++) {
+            String section = htmlSections[i].trim();
 
-        wordPackage.getMainDocumentPart().getContent().addAll(
-                importer.convert(processedHtml, null)
-        );
+            // 빈 섹션은 건너뛰기
+            if (section.isEmpty()) {
+                continue;
+            }
+
+            // 각 섹션 전처리 및 변환
+            String processedHtml = preProcessQuillHtml(section, combinedCss);
+
+            XHTMLImporterImpl importer = new XHTMLImporterImpl(wordPackage);
+            importer.setParagraphFormatting(FormattingOption.CLASS_PLUS_OTHER);
+            importer.setRunFormatting(FormattingOption.CLASS_PLUS_OTHER);
+            importer.setTableFormatting(FormattingOption.CLASS_PLUS_OTHER);
+
+            List<Object> convertedContent = importer.convert(processedHtml, null);
+            wordPackage.getMainDocumentPart().getContent().addAll(convertedContent);
+
+            // 마지막 섹션이 아니면 페이지 나누기 추가
+            if (i < htmlSections.length - 1) {
+                addPageBreak(wordPackage);
+                System.out.println("페이지 나누기 추가: 섹션 " + (i + 1) + " 이후");
+            }
+        }
 
         wordPackage.save(new File(outputPath));
         System.out.println("변환 완료: " + outputPath);
+    }
+
+    private static void addPageBreak(WordprocessingMLPackage wordPackage) {
+        MainDocumentPart mdp = wordPackage.getMainDocumentPart();
+        ObjectFactory factory = Context.getWmlObjectFactory();
+
+        // 페이지 나누기를 위한 Paragraph 생성
+        P paragraph = factory.createP();
+        R run = factory.createR();
+        Br br = factory.createBr();
+        br.setType(STBrType.PAGE);
+
+        run.getContent().add(br);
+        paragraph.getContent().add(run);
+
+        mdp.getContent().add(paragraph);
     }
 
     public static void main(String[] args) {
         try {
             // 사용 예시 1: 파일 리스트를 직접 지정 (순서대로 적용됨)
             // base.css가 먼저 적용되고, table.css가 나중에 덮어씀
-            List<String> myCssList = Arrays.asList("./css/quill.snow.css", "./css/quill-table-better.css");
+            List<String> myCssList = new ArrayList<>();
+            myCssList.add("./css/quill.snow.css");
+            myCssList.add("./css/quill-table-better.css");
 
             // 사용 예시 2: 특정 폴더의 모든 CSS 자동 로드
             // List<String> myCssList = getCssFilesInDirectory("./css");
